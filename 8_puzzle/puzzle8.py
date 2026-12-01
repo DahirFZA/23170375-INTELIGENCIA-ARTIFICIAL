@@ -1,152 +1,176 @@
 #Zavala Arredondo Dahir Fernando
 #23170375
 #8 puzzle tarea 1
-import time
 import heapq
+import time
 from collections import deque
 
 META = (1, 2, 3, 4, 5, 6, 7, 8, 0)
 
+MOVIMIENTOS = {
+    0: [1, 3],
+    1: [0, 2, 4],
+    2: [1, 5],
+    3: [0, 4, 6],
+    4: [1, 3, 5, 7],
+    5: [2, 4, 8],
+    6: [3, 7],
+    7: [4, 6, 8],
+    8: [5, 7],
+}
 
-def obtener_vecinos(estado):
-    """Genera los estados sucesores moviendo el espacio vacío (0)."""
-    vecinos = []
+
+def vecinos(estado):
     idx = estado.index(0)
-    fila, col = divmod(idx, 3)
-
-    movimientos = {
-        "Arriba": (-1, 0),
-        "Abajo": (1, 0),
-        "Izquierda": (0, -1),
-        "Derecha": (0, 1),
-    }
-
-    for accion, (df, dc) in movimientos.items():
-        nf, nc = fila + df, col + dc
-        if 0 <= nf < 3 and 0 <= nc < 3:
-            n_idx = nf * 3 + nc
-            lista = list(estado)
-            lista[idx], lista[n_idx] = lista[n_idx], lista[idx]
-            vecinos.append((accion, tuple(lista)))
-    return vecinos
+    for nuevo_idx in MOVIMIENTOS[idx]:
+        lista = list(estado)
+        lista[idx], lista[nuevo_idx] = lista[nuevo_idx], lista[idx]
+        yield tuple(lista)
 
 
-def manhattan(estado):
-    """Heurística de distancia Manhattan hacia el estado META."""
-    distancia = 0
-    for i, valor in enumerate(estado):
-        if valor != 0:
-            fila_actual, col_actual = divmod(i, 3)
-            fila_meta, col_meta = divmod(valor - 1, 3)
-            distancia += abs(fila_actual - fila_meta) + abs(col_actual - col_meta)
-    return distancia
+def reconstruir_camino(padres, estado_final):
+    camino = []
+    actual = estado_final
+    while actual is not None:
+        camino.append(actual)
+        actual = padres[actual]
+    camino.reverse()
+    return camino
 
 
-def resolver_bfs(inicial):
-    inicio_t = time.perf_counter()
-    cola = deque([(inicial, [])])
-    visitados = {inicial}
-    nodos_explorados = 0
+def bfs(inicio):
+    if inicio == META:
+        return [inicio], 0
+    cola = deque([inicio])
+    padres = {inicio: None}
+    nodos_expandidos = 0
 
     while cola:
-        estado, camino = cola.popleft()
-        nodos_explorados += 1
-
-        if estado == META:
-            tiempo_ms = (time.perf_counter() - inicio_t) * 1000
-            return camino, nodos_explorados, tiempo_ms
-
-        for accion, vecino in obtener_vecinos(estado):
-            if vecino not in visitados:
-                visitados.add(vecino)
-                cola.append((vecino, camino + [accion]))
-
-    return None, nodos_explorados, 0.0
+        actual = cola.popleft()
+        nodos_expandidos += 1
+        for sig in vecinos(actual):
+            if sig not in padres:
+                padres[sig] = actual
+                if sig == META:
+                    return reconstruir_camino(padres, sig), nodos_expandidos
+                cola.append(sig)
+    return None, nodos_expandidos
 
 
-def resolver_dfs(inicial, limite=25):
-    inicio_t = time.perf_counter()
-    pila = [(inicial, [], {inicial})]
-    nodos_explorados = 0
+def dfs(inicio, limite_max=30):
+    pila = [(inicio, 0)]
+    padres = {inicio: None}
+    mejor_prof = {inicio: 0}
+    nodos_expandidos = 0
 
     while pila:
-        estado, camino, ruta_visitada = pila.pop()
-        nodos_explorados += 1
-
-        if estado == META:
-            tiempo_ms = (time.perf_counter() - inicio_t) * 1000
-            return camino, nodos_explorados, tiempo_ms
-
-        if len(camino) < limite:
-            for accion, vecino in reversed(obtener_vecinos(estado)):
-                if vecino not in ruta_visitada:
-                    pila.append((vecino, camino + [accion], ruta_visitada | {vecino}))
-
-    tiempo_ms = (time.perf_counter() - inicio_t) * 1000
-    return None, nodos_explorados, tiempo_ms
+        actual, prof = pila.pop()
+        nodos_expandidos += 1
+        if actual == META:
+            return reconstruir_camino(padres, actual), nodos_expandidos
+        if prof < limite_max:
+            for sig in reversed(list(vecinos(actual))):
+                nueva_prof = prof + 1
+                if sig not in mejor_prof or nueva_prof < mejor_prof[sig]:
+                    mejor_prof[sig] = nueva_prof
+                    padres[sig] = actual
+                    pila.append((sig, nueva_prof))
+    return None, nodos_expandidos
 
 
-def resolver_a_estrella(inicial):
-    inicio_t = time.perf_counter()
-    frontera = [(manhattan(inicial), 0, inicial, [])]
-    mejor_costo = {inicial: 0}
-    nodos_explorados = 0
+def costo_uniforme(inicio):
+    # Costo unitario (1 por movimiento) para el 8-puzzle
+    frontera = [(0, inicio)]
+    padres = {inicio: None}
+    costo_acumulado = {inicio: 0}
+    nodos_expandidos = 0
 
     while frontera:
-        _, g, estado, camino = heapq.heappop(frontera)
-        nodos_explorados += 1
+        costo_actual, actual = heapq.heappop(frontera)
+        nodos_expandidos += 1
 
-        if estado == META:
-            tiempo_ms = (time.perf_counter() - inicio_t) * 1000
-            return camino, nodos_explorados, tiempo_ms
+        if actual == META:
+            return reconstruir_camino(padres, actual), nodos_expandidos
 
-        for accion, vecino in obtener_vecinos(estado):
-            nuevo_g = g + 1
-            if vecino not in mejor_costo or nuevo_g < mejor_costo[vecino]:
-                mejor_costo[vecino] = nuevo_g
-                f = nuevo_g + manhattan(vecino)
-                heapq.heappush(frontera, (f, nuevo_g, vecino, camino + [accion]))
+        if costo_actual > costo_acumulado.get(actual, float("inf")):
+            continue
 
-    return None, nodos_explorados, 0.0
+        for sig in vecinos(actual):
+            nuevo_costo = costo_actual + 1
+            if nuevo_costo < costo_acumulado.get(sig, float("inf")):
+                costo_acumulado[sig] = nuevo_costo
+                padres[sig] = actual
+                heapq.heappush(frontera, (nuevo_costo, sig))
+
+    return None, nodos_expandidos
+
+
+def dls(inicio, limite):
+    pila = [(inicio, 0)]
+    padres = {inicio: None}
+    visitados_prof = {inicio: 0}
+    nodos_expandidos = 0
+
+    while pila:
+        actual, prof = pila.pop()
+        nodos_expandidos += 1
+        if actual == META:
+            return reconstruir_camino(padres, actual), nodos_expandidos
+        if prof < limite:
+            for sig in reversed(list(vecinos(actual))):
+                sig_prof = prof + 1
+                if sig not in visitados_prof or sig_prof < visitados_prof[sig]:
+                    visitados_prof[sig] = sig_prof
+                    padres[sig] = actual
+                    pila.append((sig, sig_prof))
+    return None, nodos_expandidos
+
+
+def busqueda_iterativa(inicio, limite_max=25):
+    total_nodos = 0
+    for limite in range(limite_max + 1):
+        camino, nodos = dls(inicio, limite)
+        total_nodos += nodos
+        if camino is not None:
+            return camino, total_nodos, limite
+    return None, total_nodos, limite_max
 
 
 def imprimir_tablero(estado):
     for i in range(0, 9, 3):
-        fila = [str(x) if x != 0 else " " for x in estado[i : i + 3]]
-        print(" | ".join(fila))
-    print("-" * 9)
+        fila = " ".join("_" if x == 0 else str(x) for x in estado[i:i + 3])
+        print(f"  {fila}")
+    print()
 
 
-if __name__ == "__main__":
+def ejecutar_pruebas():
+    # Estado inicial resoluble (a pocos pasos para pruebas rápidas en todos los algoritmos)
     estado_inicial = (1, 2, 3, 4, 0, 6, 7, 5, 8)
-
     print("Estado inicial:")
     imprimir_tablero(estado_inicial)
 
-    resultados = []
-    for nombre, funcion in [
-        ("BFS (Anchura)", resolver_bfs),
-        ("DFS (Profundidad)", resolver_dfs),
-        ("A* (Manhattan)", resolver_a_estrella),
-    ]:
-        camino, nodos, tiempo = funcion(estado_inicial)
-        pasos = len(camino) if camino is not None else "Sin solución"
-        resultados.append((nombre, pasos, nodos, f"{tiempo:.3f} ms"))
-        if nombre == "A* (Manhattan)" and camino:
-            print(f"Camino óptimo encontrado ({pasos} pasos): {camino}\n")
+    algoritmos = [
+        ("BFS (Anchura)", lambda e: bfs(e)),
+        ("DFS (Profundidad, lim=20)", lambda e: dfs(e, limite_max=20)),
+        ("Costo Uniforme", lambda e: costo_uniforme(e)),
+        ("Iterativa Limitada (max=20)", lambda e: busqueda_iterativa(e, limite_max=20)),
+    ]
 
-    encabezado = f"{'Algoritmo':<20} | {'Pasos':<12} | {'Nodos explorados':<18} | {'Tiempo':<12}"
-    separador = "-" * len(encabezado)
-    lineas_tabla = [encabezado, separador]
+    for nombre, fn in algoritmos:
+        t0 = time.perf_counter()
+        res = fn(estado_inicial)
+        dt = (time.perf_counter() - t0) * 1000
 
-    for alg, pasos, nodos, tiempo in resultados:
-        lineas_tabla.append(f"{alg:<20} | {str(pasos):<12} | {str(nodos):<18} | {tiempo:<12}")
+        if nombre.startswith("Iterativa"):
+            camino, nodos, lim_alcanzado = res
+            extra = f" | Profundidad: {lim_alcanzado}"
+        else:
+            camino, nodos = res
+            extra = f" | Pasos: {len(camino) - 1}" if camino else ""
 
-    texto_tabla = "\n".join(lineas_tabla)
-    print(texto_tabla)
+        encontrado = "Sí" if camino else "No"
+        print(f"[{nombre}] Solución: {encontrado}{extra} | Nodos expandidos: {nodos} | Tiempo: {dt:.2f} ms")
 
-    with open("8_puzzle/tabla.txt", "w", encoding="utf-8") as f:
-        f.write("TABLA COMPARATIVA - 8 PUZZLE\n")
-        f.write(f"Estado inicial: {estado_inicial}\n\n")
-        f.write(texto_tabla + "\n")
-    print("\nResultados guardados en 8_puzzle/tabla.txt")
+
+if __name__ == "__main__":
+    ejecutar_pruebas()
