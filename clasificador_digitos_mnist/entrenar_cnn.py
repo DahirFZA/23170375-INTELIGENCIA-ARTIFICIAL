@@ -1,5 +1,6 @@
 #Zavala Arredondo Dahir Fernando
 #23170375
+import os
 import tensorflow as tf
 from tensorflow.keras import layers, models
 
@@ -45,7 +46,9 @@ def construir_y_entrenar():
     perdida, precision = modelo.evaluate(x_test, y_test, verbose=0)
     print(f"\nPrecisión en datos de prueba: {precision * 100:.2f}%")
 
-    archivo_salida = "red_digitos_cnn.keras"
+    #guardar junto a este script, sin depender de dónde se ejecute
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+    archivo_salida = os.path.join(BASE_DIR, "red_digitos_cnn.keras")
     modelo.save(archivo_salida)
     print(f"Modelo guardado exitosamente como: {archivo_salida}")
 
